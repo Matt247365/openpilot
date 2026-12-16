@@ -1,6 +1,7 @@
 from openpilot.cereal import log
 from openpilot.common.constants import CV
 from openpilot.common.realtime import DT_MDL
+from openpilot.stellapilot.lane_turn import LaneTurnController
 
 LaneChangeState = log.LaneChangeState
 LaneChangeDirection = log.LaneChangeDirection
@@ -18,6 +19,7 @@ class DesireHelper:
     self.prev_steering_pressed = False
     self.steering_pressed = False
     self.desire = log.Desire.none
+    self.lane_turn = LaneTurnController()
 
   @staticmethod
   def get_lane_change_direction(CS):
@@ -76,8 +78,9 @@ class DesireHelper:
 
     self.prev_one_blinker = one_blinker and lateral_active
 
-    self.desire = log.Desire.none
-    if self.lane_change_state == LaneChangeState.laneChangeStarting:
+    # StellaPilot: below the lane turn speed, a turn signal asks the model to turn
+    self.desire = self.lane_turn.update(carstate)
+    if self.desire == log.Desire.none and self.lane_change_state == LaneChangeState.laneChangeStarting:
       if self.lane_change_direction == LaneChangeDirection.left:
         self.desire = log.Desire.laneChangeLeft
       elif self.lane_change_direction == LaneChangeDirection.right:

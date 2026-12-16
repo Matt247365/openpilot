@@ -6,6 +6,7 @@ from openpilot.system.ui.lib.application import gui_app
 from openpilot.selfdrive.ui.layouts.settings.common import restart_needed_callback
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.selfdrive.ui.mici.layouts.settings.initial_cruise_speed import InitialCruiseSpeedButton
+from openpilot.stellapilot.models.catalog import MODELS
 
 PERSONALITY_TO_INT = log.LongitudinalPersonality.schema.enumerants
 
@@ -25,6 +26,14 @@ class DrivingLayoutMici(NavScroller):
                                  description="Warn when you drift across a detected lane line.\n" +
                                              "Only above 31 mph (50 km/h), with no turn signal.")
     always_on_dm_toggle = BigParamControl("always-on driver monitor", "AlwaysOnDM", description="Monitor the driver even when openpilot is not engaged.")
+    # StellaPilot
+    self._model_toggle = BigMultiParamToggle("driving model", "DrivingModel", [m.short_name for m in MODELS],
+                                             description="Tap to pick a driving model.\n" +
+                                                         "A new pick downloads and builds while the car is off,\n" +
+                                                         "then drives from the next start.")
+    lane_turn_toggle = BigParamControl("lane turn desire", "LaneTurnDesire",
+                                       description="Below 19 mph, a turn signal asks openpilot\n" +
+                                                   "to take the turn instead of changing lanes.")
     enable_openpilot = BigParamControl("enable openpilot", "OpenpilotEnabledToggle", toggle_callback=restart_needed_callback,
                                        description="Enable to use openpilot driver assistance.\n" +
                                                    "Disable to use your car's stock driver assistance.")
@@ -32,6 +41,8 @@ class DrivingLayoutMici(NavScroller):
     self._scroller.add_widgets([
       self._personality_toggle,
       self._initial_cruise_speed,
+      self._model_toggle,
+      lane_turn_toggle,
       always_on_dm_toggle,
       ldw_toggle,
       enable_openpilot,
@@ -40,6 +51,7 @@ class DrivingLayoutMici(NavScroller):
     # Toggle lists
     self._refresh_toggles = (
       ("IsLdwEnabled", ldw_toggle),
+      ("LaneTurnDesire", lane_turn_toggle),
       ("AlwaysOnDM", always_on_dm_toggle),
       ("OpenpilotEnabledToggle", enable_openpilot),
     )

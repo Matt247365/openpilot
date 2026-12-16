@@ -1,11 +1,14 @@
 from openpilot.cereal import log
 from openpilot.common.params import Params, UnknownKeyName
-from openpilot.system.ui.widgets import Widget
-from openpilot.system.ui.widgets.list_view import ListItem, multiple_button_item, toggle_item
+from openpilot.system.ui.lib.application import gui_app
+from openpilot.system.ui.widgets import Widget, DialogResult
+from openpilot.system.ui.widgets.list_view import ListItem, button_item, multiple_button_item, toggle_item
+from openpilot.system.ui.widgets.option_dialog import MultiOptionDialog
 from openpilot.system.ui.widgets.scroller_tici import Scroller
 from openpilot.system.ui.lib.multilang import tr, tr_noop
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.selfdrive.ui.layouts.settings.initial_cruise_speed import InitialCruiseSpeedControl
+from openpilot.stellapilot.models.catalog import MODELS, selected_index
 
 PERSONALITY_TO_INT = log.LongitudinalPersonality.schema.enumerants
 
@@ -29,6 +32,17 @@ DESCRIPTIONS = {
   'RecordFront': tr_noop("Upload data from the cabin camera and help improve the driver monitoring algorithm."),
   "IsMetric": tr_noop("Display speed in km/h instead of mph."),
   "RecordAudio": tr_noop("Record and store microphone audio while driving. The audio will be included in the dashcam video in comma connect."),
+  "LaneTurnDesire": tr_noop(
+    "Below 19 mph (30 km/h), using a turn signal asks openpilot to take the turn instead of changing lanes. " +
+    "Keep your hands on the wheel: you are still responsible for the turn."
+  ),
+}
+
+MODEL_STATUS_TEXT = {
+  "downloading": tr_noop("Downloading. It will be built while the car is off."),
+  "building": tr_noop("Building. This takes a few minutes while the car is off."),
+  "ready": tr_noop("Ready. It drives from the next time you start the car."),
+  "failed": tr_noop("Failed to build. It will retry in 10 minutes. The default model drives until then."),
 }
 
 
@@ -75,6 +89,12 @@ class TogglesLayout(Widget):
         "microphone.png",
         True,
       ),
+      "LaneTurnDesire": (
+        lambda: tr("Lane Turn Desire"),
+        DESCRIPTIONS["LaneTurnDesire"],
+        "road.png",
+        False,
+      ),
       "IsMetric": (
         lambda: tr("Use Metric System"),
         DESCRIPTIONS["IsMetric"],
@@ -92,6 +112,12 @@ class TogglesLayout(Widget):
       selected_index=self._params.get("LongitudinalPersonality", return_default=True),
       icon="speed_limit.png"
     )
+
+    # StellaPilot driving model picker
+    self._model_btn = button_item(lambda: tr("Driving Model"), lambda: tr("SELECT"), description=self._model_description,
+                                  callback=self._on_select_model)
+    self._model_btn.action_item.set_value(MODELS[selected_index(self._params)].name)
+    self._model_dialog: MultiOptionDialog | None = None
 
     self._toggles: dict[str, ListItem] = {}
     self._initial_cruise_speed = ListItem(
@@ -134,6 +160,7 @@ class TogglesLayout(Widget):
       if param == "DisengageOnAccelerator":
         self._toggles["LongitudinalPersonality"] = self._long_personality_setting
         self._toggles["InitialCruiseSpeedKph"] = self._initial_cruise_speed
+        self._toggles["DrivingModel"] = self._model_btn
 
     self._scroller = Scroller(list(self._toggles.values()), line_separator=True, spacing=0)
 
@@ -178,6 +205,30 @@ class TogglesLayout(Widget):
 
     if self._toggle_defs[param][3]:
       self._params.put_bool("OnroadCycleRequested", True, block=True)
+
+  def _model_description(self) -> str:
+    model = MODELS[selected_index(self._params)]
+    text = tr(model.description)
+    active = self._params.get("DrivingModelActive")
+    if active:
+      text += " " + tr("Last drive used: {}.").format(active)
+    status = self._params.get("DrivingModelStatus") or ""
+    if status in MODEL_STATUS_TEXT:
+      text += " " + tr(MODEL_STATUS_TEXT[status])
+    return text
+
+  def _on_select_model(self):
+    names = [m.name for m in MODELS]
+
+    def handle_selection(result: DialogResult):
+      if result == DialogResult.CONFIRM and self._model_dialog is not None and self._model_dialog.selection in names:
+        index = names.index(self._model_dialog.selection)
+        self._params.put("DrivingModel", index, block=True)
+        self._model_btn.action_item.set_value(names[index])
+      self._model_dialog = None
+
+    self._model_dialog = MultiOptionDialog(tr("Select a driving model"), names, names[selected_index(self._params)], callback=handle_selection)
+    gui_app.push_widget(self._model_dialog)
 
   def _set_longitudinal_personality(self, button_index: int):
     self._params.put("LongitudinalPersonality", button_index, block=True)

@@ -43,6 +43,7 @@ from openpilot.selfdrive.controls.lib.drive_helpers import get_accel_from_plan, 
 from openpilot.selfdrive.modeld.parse_model_outputs import Parser
 from openpilot.selfdrive.modeld.fill_model_msg import fill_model_msg, fill_driving_model_data, fill_pose_msg, PublishState
 from openpilot.selfdrive.modeld.constants import ModelConstants, Plan
+from openpilot.stellapilot.models.catalog import MODELS, built_pkl, selected_model
 from openpilot.selfdrive.modeld.helpers import MODELS_DIR, chestnut_present, chestnut_compiled, modeld_pkl_path, load_oob, wait_for_chestnut
 
 SEND_RAW_PRED = os.getenv('SEND_RAW_PRED')
@@ -151,8 +152,8 @@ def compile_copy(tensor: Tensor) -> Callable[[], Tensor]:
 class ModelState:
   prev_desire: np.ndarray  # for tracking the rising edge of the pulse
 
-  def __init__(self, cam_w: int, cam_h: int, chestnut: bool):
-    jits = load_oob(modeld_pkl_path(chestnut), chestnut)
+  def __init__(self, cam_w: int, cam_h: int, chestnut: bool, pkl_path=None):
+    jits = load_oob(pkl_path or modeld_pkl_path(chestnut), chestnut)
     self.model_device = jits['input_specs']['new_img'][2]
     self.input_shapes = {name: (shape, np.dtype(dtype)) for name, (shape, dtype, _) in jits['input_specs'].items()}
     self.state_pairs = {name: f'next_{name}' for name in self.input_shapes if f'next_{name}' in jits['metadata']['output_shapes']}
@@ -241,6 +242,22 @@ class ModelState:
     self.prev_desire[:] = 0
 
 
+def load_small_model(cam_w: int, cam_h: int, params: Params) -> ModelState:
+  # StellaPilot: run the driving model picked in settings once it's built, else the one built into this branch
+  picked = selected_model(params)
+  pkl = built_pkl(picked)
+  if pkl is not None:
+    try:
+      model = ModelState(cam_w, cam_h, False, pkl)
+      params.put("DrivingModelActive", picked.name, block=True)
+      cloudlog.warning(f"loaded picked driving model {picked.name}")
+      return model
+    except Exception:
+      cloudlog.exception(f"picked driving model {picked.name} failed to load, using the built-in model")
+  params.put("DrivingModelActive", MODELS[0].name, block=True)
+  return ModelState(cam_w, cam_h, False)
+
+
 def main(demo=False):
   cloudlog.warning("modeld init")
 
@@ -306,7 +323,7 @@ def main(demo=False):
     else:
       params.put_bool("ChestnutActive", model is not None)
 
-  small_model = ModelState(cam_w, cam_h, False) if model is None or CHESTNUT else None
+  small_model = load_small_model(cam_w, cam_h, params) if model is None or CHESTNUT else None
   if model is None:
     model = small_model
   assert model is not None
