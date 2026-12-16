@@ -1,6 +1,16 @@
 <div align="center" style="text-align: center;">
 
-<h1>openpilot</h1>
+<h1>StellaPilot</h1>
+
+<p>
+  <b>StellaPilot is comma's openpilot 1.0 with <a href="https://github.com/xnor-tech">xnor-tech</a>'s legacy Tesla support, for the pre-refresh Model S (HW1).</b>
+  <br>
+  Its panda and opendbc submodules come from <a href="https://github.com/Matt247365/panda">Matt247365/panda</a> and <a href="https://github.com/Matt247365/opendbc">Matt247365/opendbc</a>. Everything below is upstream openpilot's README.
+</p>
+
+<hr>
+
+<h2>openpilot</h2>
 
 <p>
   <b>openpilot is an operating system for robotics.</b>
